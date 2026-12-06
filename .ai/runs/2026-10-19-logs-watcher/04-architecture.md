@@ -4,7 +4,7 @@
 
 Un proceso Node.js 22 en un VPS, con Postgres 16 en el mismo host, recibe webhooks y ejecuta una cola. El comportamiento normativo (rúbrica, plantillas, filtros, umbrales y comandos) está en `03-specification.md`. Este documento fija componentes, datos, puertos, cerco del modelo y operación.
 
-Las decisiones difíciles de revertir están aceptadas en `.ai/adr/`, del ADR-0001 al ADR-0028. ADR-0003 está reemplazada en la prohibición absoluta de fusionar: la regla vigente es ADR-0022. No queda una pregunta de producto abierta. Los parches los escribe Qwen Cloud (ADR-0025). JEv no los escribe (ADR-0021). La generación y la revisión del código de este repositorio usan ponytail (ADR-0026). La revisión determinista del código vigilado usa la herramienta del archivo (ADR-0027): Solidity con Slither, Aderyn y solhint; Rust con clippy, cargo-audit y cargo-deny; TypeScript con el eslint y el `tsc` de ese repositorio. El job de fix orquesta como máximo ocho especialistas. El orquestador es ese job, no es uno de ellos, fusiona su JSON sin otra llamada y es el único que emite un parche, una edición de docs o una escritura en GitHub (ADR-0028). El servicio sigue en Node.js 22 y Postgres 16, sin Redis, sin NATS y sin otro proceso.
+Las decisiones difíciles de revertir están aceptadas en `.ai/adr/`, del ADR-0001 al ADR-0030. ADR-0003 está reemplazada en la prohibición absoluta de fusionar: la regla vigente es ADR-0022. No queda una pregunta de producto abierta. Los parches los escribe Qwen Cloud (ADR-0025). JEv no los escribe (ADR-0021). La generación y la revisión del código de este repositorio usan ponytail (ADR-0026). La revisión determinista del código vigilado usa la herramienta del archivo (ADR-0027): Solidity con Slither, Aderyn y solhint; Rust con clippy, cargo-audit y cargo-deny; TypeScript con el eslint y el `tsc` de ese repositorio. El job de fix orquesta como máximo ocho especialistas. El orquestador es ese job, no es uno de ellos, fusiona su JSON sin otra llamada y es el único que emite un parche, una edición de docs o una escritura en GitHub (ADR-0028). El especialista `security` lee y sigue el skill de Cloudflare security-audit en modo guidance (ADR-0030). El servicio sigue en Node.js 22 y Postgres 16, sin Redis, sin NATS y sin otro proceso.
 
 ```mermaid
 flowchart TD
@@ -168,7 +168,7 @@ flowchart TD
 | `business` | Hay diff de código validado y la clase ya está calculada. Ve el paquete y esa severidad. No ve grabaciones, correos ni ids de usuario. No reclasifica. |
 | `docs` | La deriva ya llamaría al modelo. Esa llamada es la única de deriva. |
 | `tests` | Hay un parche de código validado. No emite el test. |
-| `security` | El diff toca autenticación, transferencia de valor, o Rust `unsafe`. |
+| `security` | El diff toca autenticación, transferencia de valor, o Rust `unsafe`. Lee y sigue security-audit-skill en modo guidance (ADR-0030). |
 
 Deriva en un PR que no es el fix del servicio:
 
@@ -407,7 +407,7 @@ Runbook corto:
 
 ## Riesgos y decisiones abiertas
 
-No hay decisiones abiertas en este documento. OQ-1, OQ-2, OQ-3 y OQ-4 están cerradas. No queda una pregunta de producto abierta. El riesgo de las condiciones de retención y de uso de datos de Qwen Cloud sigue sin verificar como conclusión (ADR-0025). La revisión determinista está cerrada en ADR-0027. Los especialistas del fix están cerrados en ADR-0028.
+No hay decisiones abiertas en este documento. OQ-1, OQ-2, OQ-3 y OQ-4 están cerradas. No queda una pregunta de producto abierta. El riesgo de las condiciones de retención y de uso de datos de Qwen Cloud sigue sin verificar como conclusión (ADR-0025). La revisión determinista está cerrada en ADR-0027. Los especialistas del fix están cerrados en ADR-0028. El skill de `security` está cerrado en ADR-0030.
 
 Riesgos que se aceptan en la fase 1:
 

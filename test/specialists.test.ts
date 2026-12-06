@@ -1,7 +1,13 @@
 import type { Wire } from '../src/types.js';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { DEFAULT_RULES, acceptSpecialist, rulesFor, runSpecialists, scriptKind, securityRelevant, selectSpecialists } from '../src/specialists.js';
+import {
+  DEFAULT_RULES, acceptSpecialist, companionNamesFor, loadSecuritySkill, resolveSecuritySkillFile,
+  rulesFor, runSpecialists, scriptKind, securityRelevant, selectSpecialists, specialistPrompt,
+} from '../src/specialists.js';
 
 const patch = (path: Wire, after = 'return 2;', before = 'return 1;') => ({ path, before, after });
 const select = (paths: Wire, extra = {}) => selectSpecialists({ class: 'blocker', patches: paths.map((p: Wire) => patch(p)), ...extra });
@@ -89,4 +95,84 @@ test('an ignored or failed answer is not asked again', async () => {
   });
   assert.deepEqual(asked, ['business', 'tests']);
   assert.deepEqual(out.skipped, { business: 'call_failed', tests: 'ignored' });
+});
+
+function skillClone(files: Wire): Wire {
+  const root = mkdtempSync(join(tmpdir(), 'security-audit-skill-'));
+  const dir = join(root, 'skills/security-audit');
+  mkdirSync(dir, { recursive: true });
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), String(text));
+  return root;
+}
+
+test('security prompt injects the Cloudflare skill and keeps the diff untrusted', () => {
+  const skill = wrapSkillText();
+  const prompt = specialistPrompt('security', 'src/auth/login.ts\n+return verifySession(token);', [], 'blocker', 80000, skill);
+  assert.match(prompt, /DEBES leer y seguir el skill de Cloudflare security-audit/);
+  assert.match(prompt, /<skill source="security-audit\/SKILL.md">/);
+  assert.match(prompt, /guidance mode fixture/);
+  assert.match(prompt, /<untrusted source="diff">/);
+  assert.match(prompt, /verifySession\(token\)/);
+  const tests = specialistPrompt('tests', 'src/auth/login.ts\n+return verifySession(token);', [], 'blocker', 80000, skill);
+  assert.equal(tests.includes('<skill'), false);
+});
+
+function wrapSkillText(): Wire {
+  return `<skill source="security-audit/SKILL.md">\nguidance mode fixture\n</skill>`;
+}
+
+test('security skips without a skill file and does not call the model', async () => {
+  const asked: Wire[] = [];
+  const out = await runSpecialists({
+    payload: { class: 'blocker', patches: [patch('src/auth/login.ts', 'return verifySession(token);')] },
+    rules: DEFAULT_RULES, docs: [] as Wire[], cap: 80000, securitySkill: null,
+    ask: async (role: Wire) => {
+      asked.push(role);
+      return { parsed: { evidence: [{ source: 'diff', quote: 'verifySession(token)' }], summary: `${role} ok` } };
+    },
+  });
+  assert.equal(asked.includes('security'), false);
+  assert.equal(out.skipped.security, 'skill_missing');
+});
+
+test('security asks with the skill in the user prompt', async () => {
+  const asked: Wire[] = [];
+  const skill = wrapSkillText();
+  const out = await runSpecialists({
+    payload: { class: 'blocker', patches: [patch('src/auth/login.ts', 'return verifySession(token);')] },
+    rules: DEFAULT_RULES, docs: [] as Wire[], cap: 80000, securitySkill: skill,
+    ask: async (role: Wire, _system: Wire, user: Wire) => {
+      asked.push(role);
+      if (role === 'security') {
+        assert.match(user, /DEBES leer y seguir/);
+        assert.match(user, /guidance mode fixture/);
+      }
+      return { parsed: { evidence: [{ source: 'diff', quote: 'verifySession(token)' }], summary: `${role} ok` } };
+    },
+  });
+  assert.ok(asked.includes('security'));
+  assert.equal(out.results.security.summary, 'security ok');
+});
+
+test('loadSecuritySkill reads the clone layout and language companions', () => {
+  const root = skillClone({
+    'SKILL.md': '# Security Audit\nGuidance mode.',
+    'WEB-PROTOCOL-AND-AUTH.md': 'auth protocol hunting',
+    'MEMORY-SAFETY-AND-BINARY.md': 'unsafe rust hunting',
+    'ATTACK-CLASSES.md': 'core attack classes',
+    'CLIENT-SIDE.md': 'dom injection',
+  });
+  assert.equal(resolveSecuritySkillFile(root), join(root, 'skills/security-audit/SKILL.md'));
+  assert.deepEqual(companionNamesFor([patch('src/api/session.ts')]), ['WEB-PROTOCOL-AND-AUTH.md']);
+  assert.deepEqual(companionNamesFor([patch('src/main.rs')]), ['MEMORY-SAFETY-AND-BINARY.md']);
+  assert.deepEqual(companionNamesFor([patch('contracts/Vault.sol')]), ['ATTACK-CLASSES.md']);
+  assert.deepEqual(companionNamesFor([patch('src/components/Login.tsx')]), ['CLIENT-SIDE.md']);
+  const text = loadSecuritySkill(root, [patch('src/api/session.ts')]);
+  assert.match(text, /Guidance mode/);
+  assert.match(text, /auth protocol hunting/);
+  assert.equal(text.includes('unsafe rust hunting'), false);
+  const flat = mkdtempSync(join(tmpdir(), 'security-audit-flat-'));
+  writeFileSync(join(flat, 'SKILL.md'), 'flat skill');
+  assert.match(loadSecuritySkill(flat), /flat skill/);
+  assert.equal(loadSecuritySkill(join(tmpdir(), 'missing-skill-dir')), null);
 });

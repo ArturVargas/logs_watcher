@@ -9,6 +9,7 @@ Dónde va cada cosa en el despliegue:
 | Variables secretas | `~/services/logs-watcher/.env` (modo `600`) | variables de entorno |
 | Config de targets | `~/services/logs-watcher/config/config.json` | `/etc/logs-watcher/config.json` (solo lectura) |
 | Clave privada de la GitHub App | `~/services/logs-watcher/config/github-app.pem` (modo `600`) | `/etc/logs-watcher/github-app.pem` |
+| Skill de `security` (ADR-0030) | clon `security-audit-skill` en el host (`SECURITY_AUDIT_SKILL_HOST`) | `/opt/security-audit-skill` (solo lectura) |
 
 Tras editar: `cd ~/services/logs-watcher && docker compose up -d` (recrea la app). Nunca pegues una clave en un chat, issue o commit.
 
@@ -27,6 +28,14 @@ Tras editar: `cd ~/services/logs-watcher && docker compose up -d` (recrea la app
 | 9 | Alertas (opcional) | `ALERT_WEBHOOK_URL` | Un webhook de Slack/Discord/Telegram para alertas. | Opcional |
 
 `DATABASE_URL` y la contraseña de Postgres ya los generó el despliegue; no hay que traerlos.
+
+El especialista `security` no corre sin el skill de Cloudflare. En el VPS, fuera de git:
+
+```bash
+git clone https://github.com/cloudflare/security-audit-skill.git "$HOME/security-audit-skill"
+```
+
+En `~/services/logs-watcher/.env`: `SECURITY_AUDIT_SKILL_HOST` = esa ruta (o `~/services/logs-watcher/security-audit-skill` si el clon está al lado de `compose.yaml`). El contenedor lo monta en `/opt/security-audit-skill` y usa `SECURITY_AUDIT_SKILL_DIR`. Sin `SKILL.md`, el payload marca `skipped: skill_missing`.
 
 ## 2. Targets
 
@@ -92,7 +101,7 @@ Hoy la app solo escucha en `127.0.0.1:8787` del VPS; nada está publicado. Para 
 
 ## 4. Orden sugerido
 
-1. Qwen key + modelo → `.env`. Seguir en seco y revisar propuestas.
+1. Qwen key + modelo → `.env`. Clonar security-audit-skill y poner `SECURITY_AUDIT_SKILL_HOST`. Seguir en seco y revisar propuestas.
 2. Sentry de metro + decidir cómo exponer webhooks → target `metro` activo, en seco.
 3. Revisar al menos 10 filas (`groups` + `proposals`).
 4. GitHub App instalada en metro → recién entonces `LOGS_WATCHER_DRY_RUN=false` (cambio aparte).

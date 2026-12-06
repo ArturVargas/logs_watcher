@@ -58,8 +58,10 @@ services:
       LOGS_WATCHER_HOST: 0.0.0.0
       LOGS_WATCHER_PORT: "8080"
       LOGS_WATCHER_CONFIG: /etc/logs-watcher/config.json
+      SECURITY_AUDIT_SKILL_DIR: /opt/security-audit-skill
     volumes:
       - ./config:/etc/logs-watcher:ro
+      - ${SECURITY_AUDIT_SKILL_HOST:-./security-audit-skill}:/opt/security-audit-skill:ro
     tmpfs: ["/tmp:size=256m"]
     ports:
       - "127.0.0.1:8787:8080"

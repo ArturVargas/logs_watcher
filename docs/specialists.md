@@ -15,7 +15,7 @@ Solo hay especialistas cuando el job de fix ya tiene un parche de código valida
 | `business` | La clase de severidad ya está calculada. Recibe además la clase. |
 | `docs` | No se llama aquí: es la llamada de deriva de docs que ya existe (`src/pulls.js`), y solo corre cuando se abre el PR (`LOGS_WATCHER_DRY_RUN=false`). El payload lo marca como `docs: "drift"`. |
 | `tests` | Siempre que hay parche validado. |
-| `security` | El parche toca autenticación, transferencia de valor, secretos o Rust `unsafe` (ver abajo). |
+| `security` | El parche toca autenticación, transferencia de valor, secretos o Rust `unsafe` (ver abajo). Lee y sigue el skill de Cloudflare (ADR-0030). |
 
 ## TypeScript de servidor contra interfaz
 
@@ -39,6 +39,22 @@ Basta una de estas señales en cualquier archivo del parche:
 
 La regla es deliberadamente amplia: un falso positivo cuesta una llamada; un falso negativo deja sin revisar un cambio sensible.
 
+## Skill de `security` (ADR-0030)
+
+`security` no usa la línea corta de los demás roles. Antes de llamar al modelo, el orquestador lee el skill [security-audit-skill](https://github.com/cloudflare/security-audit-skill) de Cloudflare y lo pone en el prompt como bloques `<skill>` (instrucciones de confianza, no `<untrusted>`). El especialista **debe** leerlos y seguirlos en modo guidance: revisión del diff de las apps vigiladas (Solidity, Rust, TypeScript de frontend y de backend). No corre las seis fases de auditoría completa, no escribe artefactos y no elige severidad. El JSON de salida sigue siendo `evidence` y `summary`.
+
+Instalación, igual que ponytail: el clon vive **fuera** de este repositorio.
+
+```bash
+git clone https://github.com/cloudflare/security-audit-skill.git "$HOME/security-audit-skill"
+```
+
+Archivo que manda: `$HOME/security-audit-skill/skills/security-audit/SKILL.md`. Alternativa: `npx skills add https://github.com/cloudflare/security-audit-skill --skill security-audit` y `SECURITY_AUDIT_SKILL_DIR` apuntando al directorio instalado (ahí el archivo es `SKILL.md`).
+
+Si el diff es Solidity, también se carga `ATTACK-CLASSES.md`. Si es Rust, `MEMORY-SAFETY-AND-BINARY.md`. Si es TypeScript de servidor, `WEB-PROTOCOL-AND-AUTH.md`. Si es TypeScript de interfaz, `CLIENT-SIDE.md`. El tope `limits.promptCharCap` recorta el skill si hace falta para dejar el diff.
+
+Si `SKILL.md` no está, `security` no se llama y el payload lo marca `skipped: skill_missing`. En Docker, `HOME` es `/tmp`: hay que montar el clon en `/opt/security-audit-skill` y poner `SECURITY_AUDIT_SKILL_DIR` (ver `docs/setup-checklist.md`).
+
 ## Configuración por target
 
 Cada target puede reemplazar cualquier lista con `specialists` en su config. Una lista dada reemplaza a la de por defecto; las no dadas siguen igual.
@@ -55,8 +71,8 @@ Claves: `scriptExtensions`, `serverPaths`, `uiPaths`, `uiExtensions`, `securityP
 
 ## Contrato, presupuesto y modo en seco
 
-- Contexto: el diff depurado (`<untrusted source="diff">`) y como máximo 15 docs candidatos con la misma selección que la deriva (`docs/map.yml`, nombres, símbolos). Cero docs es válido. Tope de caracteres: `limits.promptCharCap`.
+- Contexto: el diff depurado (`<untrusted source="diff">`) y como máximo 15 docs candidatos con la misma selección que la deriva (`docs/map.yml`, nombres, símbolos). Cero docs es válido. Tope de caracteres: `limits.promptCharCap`. `security` recibe además los bloques `<skill>` de ADR-0030, que no son untrusted.
 - Respuesta: `{"evidence":[{"source":"diff"|"doc","quote":"..."}],"summary":"..."}`. Cada cita es literal y de al menos 8 caracteres. Si falla, la respuesta se ignora y no se vuelve a pedir. Clase, urgencia o parches en esa respuesta se tiran.
 - Cada llamada se cobra en `cost_ledger` con `kind = 'specialist'` y cuenta para `dailyBudgetUsd`. Antes de cada llamada se mira el tope: si ya se alcanzó, ese especialista y los que siguen quedan en `skipped` con motivo `budget`, y la propuesta se guarda igual.
-- Un 429/5xx/401/403 de un especialista no mata el job: queda `skipped: call_failed`.
+- Un 429/5xx/401/403 de un especialista no mata el job: queda `skipped: call_failed`. Si `security` no encuentra `SKILL.md`, queda `skipped: skill_missing` y no se llama al modelo.
 - El resultado va en `proposals.payload.specialists` (`selected`, `results`, `skipped`, `docs`). Ningún especialista escribe en GitHub. En modo en seco las llamadas al modelo pueden ocurrir (si hay `LLM_API_KEY` y `LLM_MODEL`), pero no hay escritura en GitHub.

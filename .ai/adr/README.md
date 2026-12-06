@@ -32,3 +32,5 @@ Cada ADR conserva una decisión difícil de revertir, las alternativas y la cond
 | [ADR-0026](ADR-0026-generacion-y-revision-con-ponytail.md) | La generación y la revisión de código usan ponytail. |
 | [ADR-0027](ADR-0027-revision-por-lenguaje.md) | La revisión determinista usa la herramienta del archivo. |
 | [ADR-0028](ADR-0028-especialistas-del-fix.md) | El job de fix orquesta como máximo ocho especialistas. |
+| [ADR-0029](ADR-0029-typescript-estricto.md) | TypeScript estricto en lugar de JavaScript. |
+| [ADR-0030](ADR-0030-security-audit-skill.md) | El especialista de seguridad usa security-audit-skill. |
